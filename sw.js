@@ -23,6 +23,11 @@ async function show() {
     const n = (await r.json()).result;
     if (!n) return;
     const k = n.kind || 'new', f = n.from || {};
+    if (k === 'remind') {   // เตือนก่อนถึงคิว
+      await self.registration.showNotification('⏰ อีก ' + n.mins + ' นาที · ' + n.time,
+        Object.assign({ body: n.name + (n.more ? ' +' + n.more + ' คิว' : '') + (n.note ? '\n💬 ' + n.note : ''), renotify: false, silent: true }, OPTS));
+      return;
+    }
     const title = { new: 'จองใหม่', move: 'ลูกค้าเลื่อนคิว', cancel: 'ลูกค้ายกเลิกคิว', edit: 'ลูกค้าแก้ข้อความ' }[k] || 'คิวเปลี่ยน';
     const when = k === 'move' ? dShort(f.date) + ' ' + f.time + ' → ' + (f.date === n.date ? '' : dShort(n.date) + ' ') + n.time : dShort(n.date) + ' · ' + n.time;
     await self.registration.showNotification(title + ' · ' + n.name, Object.assign({ body: when + (n.note && k !== 'cancel' ? '\n💬 ' + n.note : ''), renotify: false, silent: true }, OPTS));

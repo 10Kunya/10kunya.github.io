@@ -1057,7 +1057,9 @@ function checkNew(n) {
   const when = k === 'move' ? `${dShort(f.date)} <span class="sv">${esc(f.time)}</span> → ${f.date === n.date ? '' : dShort(n.date) + ' '}<span class="sv">${esc(n.time)}</span>`
     : `${dShort(n.date)} · <span class="sv">${esc(n.time)}</span>`;
   const [ic, title] = { new: ['ti-bell-ringing', 'จองใหม่'], move: ['ti-arrows-exchange', 'ลูกค้าเลื่อนคิว'], cancel: ['ti-calendar-x', 'ลูกค้ายกเลิกคิว'], edit: ['ti-message-dots', 'ลูกค้าแก้ข้อความ'] }[k] || ['ti-bell-ringing', 'คิวเปลี่ยน'];
-  el.innerHTML = `<i class="ti ${ic}"></i><span><b>${title} · ${esc(n.name)}</b><br>${when}${n.note && k !== 'cancel' ? `<br>💬 ${esc(n.note)}` : ''}</span><i class="ti ti-x" style="margin-left:auto;opacity:.6"></i>`;
+  el.innerHTML = k === 'remind'
+    ? `<i class="ti ti-alarm"></i><span><b>อีก ${n.mins} นาที · <span class="sv">${esc(n.time)}</span></b><br>${esc(n.name)}${n.more ? ` +${n.more} คิว` : ''}${n.note ? `<br>💬 ${esc(n.note)}` : ''}</span><i class="ti ti-x" style="margin-left:auto;opacity:.6"></i>`
+    : `<i class="ti ${ic}"></i><span><b>${title} · ${esc(n.name)}</b><br>${when}${n.note && k !== 'cancel' ? `<br>💬 ${esc(n.note)}` : ''}</span><i class="ti ti-x" style="margin-left:auto;opacity:.6"></i>`;
   el.onclick = () => { el.remove(); B.view = 'list'; loadDay(n.date).catch(() => {}); };
   document.body.appendChild(el);
 }
@@ -1338,7 +1340,7 @@ function fold(id, icon, title, body) {
     <summary class="mu"><i class="ti ${icon}"></i><span style="flex:1">${title}</span><i class="ti ti-chevron-down"></i></summary>${body}</details>`;
 }
 
-const STEP_TOP = { birthdayBonus: [1, 0, 100], referralBonus: [1, 0, 100], noshowWarn: [1, 1, 20], lostDays: [5, 7, 365],
+const STEP_TOP = { birthdayBonus: [1, 0, 100], referralBonus: [1, 0, 100], noshowWarn: [1, 1, 20], lostDays: [5, 7, 365], remindMin: [5, 5, 60],
   moveLimit: [1, 0, 20], moveCutoff: [30, 0, 1440], moveWarn: [1, 0, 50] };
 const hmText = m => Math.floor(m / 60) + '.' + String(m % 60).padStart(2, '0');   // 90 → 1.30
 function stepTop(f, v, unit) {
@@ -1613,7 +1615,14 @@ const PAGE_BODY = {
       <i class="ti ti-${ic} au" style="font-size:19px;margin-top:2px"></i>
       <span style="flex:1;min-width:0">${l}<span class="mu" style="display:block;word-break:break-all">${u}</span></span>
       <button class="au" data-a="copy" data-u="${u}" aria-label="คัดลอกลิงก์" style="font-size:20px;padding:10px"><i class="ti ti-copy"></i></button></div>`).join('')}`,
-  push: () => '<div id="pushbox"><div class="mu">กำลังตรวจ…</div></div>',
+  push: s => `<div id="pushbox"><div class="mu">กำลังตรวจ…</div></div>
+    <div class="mu" style="padding:22px 0 8px"><i class="ti ti-alarm"></i> เตือนก่อนถึงคิว</div>
+    <div class="card pcard ${s.remindOn ? '' : 'off'}">
+      <div class="prow"><i class="ti ti-alarm au"></i><span style="flex:1">เตือนก่อนถึงคิว<span class="mu" style="display:block">เด้งบนมือถือที่เปิดแจ้งเตือนไว้</span></span>${sw(s.remindOn, 'data-a="tog" data-k="remindOn"')}</div>
+      ${s.remindOn ? `<div class="prow" style="justify-content:flex-end">${stepTop('remindMin', s.remindMin, 'นาที')}</div>` : ''}
+    </div>
+    <div class="mu" style="font-size:13px">${s.remindAlive ? '<span style="color:var(--ok)"><i class="ti ti-circle-check"></i> ตัวตั้งเวลาทำงานอยู่</span>' : '<i class="ti ti-alert-circle"></i> ตัวตั้งเวลายังไม่ทำงาน · ให้ผู้ดูแลระบบเปิดครั้งแรกจากหน้าแก้ไขสคริปต์ (ฟังก์ชัน setupReminders)'}</div>
+    <div class="mu" style="font-size:12px;margin-top:6px">เตือนทุกคิวที่รออยู่ครั้งเดียวต่อคิว · คิวที่เพิ่งจองหรือเลื่อนในช่วงนี้ไม่เตือนซ้ำ · กดสวิตช์หรือเปลี่ยนนาทีแล้วบันทึกให้ทันที</div>`,
   manual: s => `<div class="man">${manualHtml(B.setSaved || s)}</div>`,
   admin: () => `
     <div class="mu" style="margin-bottom:6px">เห็นเฉพาะตอนเข้าแบบผู้ดูแลระบบ · ช่างไม่เห็นหมวดนี้</div>
@@ -1816,7 +1825,7 @@ $('#app').addEventListener('click', async e => {
   if (a === 'stepTop') {
     const [st, lo, hi] = STEP_TOP[b.dataset.f];
     s[b.dataset.f] = Math.max(lo, Math.min(hi, (+s[b.dataset.f] || 0) + st * (+b.dataset.d)));
-    return B.setPage === 'promo' ? savePromoSoon() : renderSettings();
+    return B.setPage === 'promo' || B.setPage === 'push' ? savePromoSoon() : renderSettings();
   }
   if (a === 'tog') { s[b.dataset.k] = !s[b.dataset.k]; return savePromoSoon(); }
   if (a === 'btog') { const x = s.boosts[+b.dataset.i]; x.on = x.on === false; return savePromoSoon(); }
@@ -2495,6 +2504,7 @@ function manualHtml(s) {
     <li>มีลูกค้าทำรายการ จะมีเสียง + สั่น + แถบด้านบน แตะแถบเพื่อดูวันนั้น: <span class="au">ทอง</span> = จองใหม่ · <span style="color:var(--c-move)">ส้ม</span> = ลูกค้าเลื่อนคิว · <span style="color:var(--c-noshow)">แดง</span> = ลูกค้ายกเลิก · <span style="color:var(--c-note)">ฟ้า</span> = ลูกค้าแก้ข้อความ</li>
     <li>หลังเปิดหน้า ให้แตะจอ 1 ครั้งก่อน เสียงถึงจะดังได้</li>
     <li>อยากให้เด้งแม้ปิดแอป: ตั้งค่า → "แจ้งเตือนบนมือถือ" → เปิดการแจ้งเตือน (iPhone ต้องเพิ่มลงหน้าจอโฮมก่อน) · มีปุ่มทดสอบในหน้านั้น</li>
+    <li><i class="ti ti-alarm"></i> เตือนก่อนถึงคิว: ${v(s.remindOn ? 'เปิด · ก่อนคิว ' + s.remindMin + ' นาที' : 'ปิดอยู่')} · เด้งบนมือถือ "อีก N นาที · เวลา ชื่อลูกค้า" ครั้งเดียวต่อคิว (ทุกคิวที่รออยู่) · คิวที่เพิ่งจอง/เลื่อนในช่วงนั้นไม่เตือนซ้ำ · ตั้งสวิตช์กับจำนวนนาทีที่ ตั้งค่า → แจ้งเตือนบนมือถือ · เสียงเป็นเสียงแจ้งเตือนปกติของเครื่อง ไม่ดังทะลุโหมดเงียบ</li>
   </ul>
   <h4><i class="ti ti-plus"></i> เพิ่มคิว</h4>
   <ul>
@@ -2569,7 +2579,7 @@ function manualHtml(s) {
     <li><b>6. สมาชิกและรางวัล:</b> ปุ่มบนสุด "เงื่อนไขสมาชิก · เปิดให้ลูกค้าดู" · ระดับ / รางวัล ใช้ปุ่ม − + · แตะไอคอนรางวัลเพื่อเปลี่ยนรูป · ข้อความเพิ่มเติมในเงื่อนไข</li>
     <li><b>7. QR และลิงก์ร้าน:</b> QR สำหรับ<b>จองคิว</b> (ไม่ใช่ QR รับเงิน) · คัดลอกลิงก์ หรือบันทึกรูปไปปริ้นแปะหน้าร้าน · เปลี่ยนโลโก้แล้วให้บันทึกรูปใหม่</li>
     <li><b>8. การเตือน:</b> ไม่มากี่ครั้งขึ้นป้าย · ลูกค้าเลื่อนเองได้กี่ครั้ง · เลื่อน/ยกเลิกเองได้ถึงกี่ชั่วโมงก่อนคิว · เลื่อนกี่ครั้งขึ้นป้าย · ลูกค้าหายไปกี่วัน (ตั้ง 0 = ไม่จำกัด)</li>
-    <li><b>9. แจ้งเตือนบนมือถือ:</b> เปิดครั้งเดียวต่อเครื่อง · มีปุ่มทดสอบ</li>
+    <li><b>9. แจ้งเตือนบนมือถือ:</b> เปิดครั้งเดียวต่อเครื่อง · มีปุ่มทดสอบ · เตือนก่อนถึงคิว (สวิตช์ + กี่นาที · บันทึกทันที)</li>
     <li><b>10. คู่มือการใช้งาน</b> (หน้านี้) · <b>11. บัญชีช่าง:</b> เปลี่ยน PIN ช่าง · ตั้ง PIN ผู้ดูแลระบบ (ครั้งแรกครั้งเดียว) · เปิดชีตข้อมูล · ออกจากระบบ</li>
     <li><b>ผู้ดูแลระบบ:</b> หน้าใส่ PIN กด "เข้าสู่ระบบแบบผู้ดูแลระบบ" แล้วใส่ PIN admin (ซ้ำกับ PIN ช่างได้) · มีหมวด "ผู้ดูแลระบบ" ท้ายตั้งค่า: ตั้ง PIN ช่างใหม่ (ช่างลืม) · ออกจากระบบทุกเครื่อง · เปลี่ยน PIN admin · อีเมลรับ PIN · ล้างข้อมูลทดสอบ · admin ลืม PIN: หน้าใส่ PIN แบบผู้ดูแลระบบ → "ลืม PIN" ระบบส่ง PIN ใหม่ 6 หลักไปทางอีเมล</li>
     <li>หน้า ราคา / การรับเงิน / ประกาศ / ร้าน / สมาชิกและรางวัล / การเตือน: แก้แล้วต้องกด "บันทึก" · ปุ่มจาง "ยังไม่มีการแก้ไข" = ยังไม่ได้เปลี่ยนอะไร ออกได้เลย · แก้แล้วออกโดยไม่บันทึก ระบบจะถามก่อน · โปรโมชั่น / โลโก้ / QR ธนาคาร บันทึกทันทีไม่ต้องกด</li>
